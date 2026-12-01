@@ -24,7 +24,9 @@ export default function createMediaRepository(db: VimpDBExecutor) {
   }
 
   function getByType(type: 'audio' | 'video', config?: MediaFindManyConfig) {
-    return db.query.media.findMany({ ...config, where: { type } }).sync();
+    return db.query.media
+      .findMany({ ...config, where: { type, isMissing: false } })
+      .sync();
   }
 
   function getById<TConfig extends Omit<MediaFindOneConfig, 'where'>>(

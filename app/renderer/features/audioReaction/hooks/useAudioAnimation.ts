@@ -30,6 +30,8 @@ export default function useAudioAnimation<
   useEffect(() => {
     const unsubscribe = audioDispatcher.subscribe((audioData, frameCount) => {
       if (elementsRef.current.length === 0) return;
+
+       // * Limita a animação da interface para poupar recursos
       if (frameCount % 2 !== 0) return;
 
       const nextStyles = styleFunctionRef.current(audioData);
