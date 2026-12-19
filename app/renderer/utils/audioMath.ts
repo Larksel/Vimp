@@ -39,7 +39,7 @@ export function getInterpolatedValue(
 
   // Índices dos pontos de controle
   const previousIndex = Math.max(baseIndex - 1, 0);
-  const currentIndex = baseIndex;
+  const currentIndex = Math.min(Math.max(baseIndex, 0), data.length - 1);
   const nextIndex = Math.min(baseIndex + 1, data.length - 1);
   const nextNextIndex = Math.min(baseIndex + 2, data.length - 1);
 
@@ -49,31 +49,35 @@ export function getInterpolatedValue(
   const nextValue = data[nextIndex] ?? 0;
   const nextNextValue = data[nextNextIndex] ?? 0;
 
-  // Potências da fração (otimiza leitura da fórmula)
   const fractionSquared = fraction * fraction;
   const fractionCubed = fractionSquared * fraction;
 
-  // Interpolação spline cúbica (Catmull-Rom)
-  return (
+  const result =
     0.5 *
     (2 * currentValue +
       (nextValue - previousValue) * fraction +
       (2 * previousValue - 5 * currentValue + 4 * nextValue - nextNextValue) *
         fractionSquared +
       (-previousValue + 3 * currentValue - 3 * nextValue + nextNextValue) *
-        fractionCubed)
-  );
+        fractionCubed);
+
+  // Evita overshoot do Catmull-Rom fora de [0, 255]
+  return Math.min(Math.max(result, 0), 255);
 }
 
 /**
- * Suaviza o ataque e a liberação das batidas dos graves, médios e agudos
+ * Suavização exponencial.
+ * attack/release: velocidade de resposta
  */
 export function followEnvelope(
   current: number,
   target: number,
-  attack = 0.7,
-  release = 0.25,
-) {
-  const coeff = target > current ? attack : release;
+  attack = 0.85,
+  release = 0.35,
+  deltaTime = 1 / 60,
+): number {
+  const rate = target > current ? attack : release;
+  // Normaliza o coeficiente para 60Hz de referência
+  const coeff = 1 - Math.pow(1 - rate, deltaTime * 60);
   return current + (target - current) * coeff;
 }

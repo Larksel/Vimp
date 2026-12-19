@@ -30,12 +30,14 @@ class AudioDispatcher {
   private lastTime = 0;
 
   // Linha de corte das frequências (Hz)
-  private minFrequency = 40;
-  private bassCutoff = 150;
+  private minFrequency = 20;
+  private subBassCutoff = 105;
+  private bassCutoff = 125;
   private midCutoff = 4000;
   private maxFrequency = 16000;
   private frequencyIndices = {
     min: getFrequencyEndIndex(this.minFrequency),
+    subBass: getFrequencyEndIndex(this.subBassCutoff),
     bass: getFrequencyEndIndex(this.bassCutoff),
     mids: getFrequencyEndIndex(this.midCutoff),
     max: getFrequencyEndIndex(this.maxFrequency),
@@ -81,10 +83,13 @@ class AudioDispatcher {
   }
 
   private loop = (time: number) => {
-    if (time - this.lastTime >= FRAME_TIME) {
+    const elapsed = time - this.lastTime;
+
+    if (elapsed >= FRAME_TIME) {
+      const deltaTime = Math.min(elapsed / 1000, 0.1);
       this.lastTime = time;
       this.frameCount++;
-      this.updateAudioData();
+      this.updateAudioData(deltaTime);
 
       this.listeners.forEach((listener) =>
         listener(this.audioData, this.frameCount),
@@ -96,7 +101,7 @@ class AudioDispatcher {
 
   // Audio processing
 
-  private updateAudioData() {
+  private updateAudioData(deltaTime: number) {
     if (!this.isPlaying) {
       this.decayValues();
       return;
@@ -105,36 +110,37 @@ class AudioDispatcher {
     this.player.getAnalyzerTimeDomain(this.timeDomainArray);
     this.player.getAnalyserFrequency(this.frequencyArray);
 
-    this.calculateFrequencyData();
+    this.calculateFrequencyData(deltaTime);
     this.calculateRmsLevel();
     this.calculateFrequencyBands();
   }
 
-  private calculateFrequencyData() {
-    // Matemática Logarítmica e Interpolação
-    const maxRawIndex = this.frequencyArray.length - 1;
+  private calculateFrequencyData(deltaTime: number) {
+    const sampleRate = this.player.getSampleRate();
+    const fftSize = this.player.getAnalyzerFftSize();
+    const hzPerBin = sampleRate / fftSize;
+
+    const minFreq = this.minFrequency;
+    const maxFreq = this.maxFrequency;
+    const freqRatio = maxFreq / minFreq;
 
     for (let i = 0; i < this.numPoints; i++) {
       const position = i / (this.numPoints - 1);
-      const rawIndexFloat = Math.pow(maxRawIndex, position);
+
+      // Mapeamento logarítmico perceptual entre minFrequency e maxFrequency
+      const targetFreq = minFreq * Math.pow(freqRatio, position);
+      const rawIndexFloat = targetFreq / hzPerBin;
+
       const interpolatedValue =
         getInterpolatedValue(this.frequencyArray, rawIndexFloat) / 255;
-      const normalizedValue = this.frequencyArray[i] / 255;
 
-      const linearFrequencyEnv = followEnvelope(
-        this.audioData.linearFrequencyData[i],
-        normalizedValue,
-        0.8,
-        0.9,
-      );
-      const frequencyEnv = followEnvelope(
+      this.audioData.frequencyData[i] = followEnvelope(
         this.audioData.frequencyData[i],
         interpolatedValue,
-        0.8,
-        0.9,
+        0.85,
+        0.35,
+        deltaTime,
       );
-      this.audioData.linearFrequencyData[i] = linearFrequencyEnv;
-      this.audioData.frequencyData[i] = frequencyEnv;
     }
   }
 
@@ -155,7 +161,7 @@ class AudioDispatcher {
    */
   private calculateFrequencyBands() {
     const idx = this.frequencyIndices;
-    const bassBins = this.frequencyArray.subarray(idx.min, idx.bass);
+    const bassBins = this.frequencyArray.subarray(idx.subBass, idx.bass);
     const midsBins = this.frequencyArray.subarray(idx.bass, idx.mids);
     const trebleBins = this.frequencyArray.subarray(idx.mids, idx.max);
 
@@ -168,7 +174,7 @@ class AudioDispatcher {
     const midsRaw = getRMS(midsBins, normalization);
     const trebleRaw = getRMS(trebleBins, normalization);
 
-    this.audioData.bass = followEnvelope(previousBass, bassRaw, 0.85, 0.6);
+    this.audioData.bass = followEnvelope(previousBass, bassRaw, 0.88, 0.6);
     this.audioData.mids = followEnvelope(previousMids, midsRaw, 0.85, 0.6);
     this.audioData.trebles = followEnvelope(
       previousTrebles,
