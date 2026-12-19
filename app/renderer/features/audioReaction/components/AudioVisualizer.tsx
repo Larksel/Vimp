@@ -39,18 +39,19 @@ export default function AudioVisualizer({
 
     const unsubscribe = audioDispatcher.subscribe((audioData) => {
       const rawData = audioData.frequencyData;
+      const smoothed = data.current;
 
       for (let i = 0; i < rawData.length; i++) {
         const curr = rawData[i];
         const prev = rawData[i - 1] ?? curr;
         const next = rawData[i + 1] ?? curr;
-        data[i] = (prev + curr + next) / 3;
+        smoothed[i] = (prev + curr + next) / 3;
       }
 
       const width = canvas.width;
       const height = canvas.height;
       const centerY = height / 2;
-      const step = width / (data.current.length - 1);
+      const step = width / (smoothed.length - 1);
 
       ctx.clearRect(0, 0, width, height);
 
@@ -58,7 +59,6 @@ export default function AudioVisualizer({
       ctx.strokeStyle = colorsRef.current.wave;
       ctx.lineWidth = 2;
 
-      // Aplica brilho se necessário
       if (glowSize > 0) {
         ctx.shadowBlur = glowSize;
         ctx.shadowColor = colorsRef.current.glow;
@@ -66,11 +66,11 @@ export default function AudioVisualizer({
 
       // Curva superior (esquerda → direita)
       ctx.moveTo(0, centerY);
-      for (let i = 0; i < data.current.length - 1; i++) {
+      for (let i = 0; i < smoothed.length - 1; i++) {
         const x1 = i * step;
         const x2 = (i + 1) * step;
-        const y1 = centerY - data[i] * centerY * waveScale;
-        const y2 = centerY - data[i + 1] * centerY * waveScale;
+        const y1 = centerY - smoothed[i] * centerY * waveScale;
+        const y2 = centerY - smoothed[i + 1] * centerY * waveScale;
 
         const xc = (x1 + x2) / 2;
         const yc = (y1 + y2) / 2;
@@ -78,11 +78,11 @@ export default function AudioVisualizer({
       }
 
       // Curva inferior (direita ← esquerda)
-      for (let i = data.current.length - 1; i > 0; i--) {
+      for (let i = smoothed.length - 1; i > 0; i--) {
         const x1 = i * step;
         const x2 = (i - 1) * step;
-        const y1 = centerY + data[i] * centerY * waveScale;
-        const y2 = centerY + data[i - 1] * centerY * waveScale;
+        const y1 = centerY + smoothed[i] * centerY * waveScale;
+        const y2 = centerY + smoothed[i - 1] * centerY * waveScale;
 
         const xc = (x1 + x2) / 2;
         const yc = (y1 + y2) / 2;
