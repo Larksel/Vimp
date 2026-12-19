@@ -17,7 +17,6 @@ function createPlayer(): Player {
 
   let audio: HTMLAudioElement | null = null;
   let audioCtx: AudioContext | null = null;
-  let audioSource: MediaElementAudioSourceNode | null = null;
   let analyser: AnalyserNode | null = null;
   let gainNode: GainNode | null = null;
   // Volume is squared to provide a more natural volume scaling
@@ -28,7 +27,6 @@ function createPlayer(): Player {
   audio = new Audio();
   audioCtx = new AudioContext();
   audioCtx.suspend();
-  audioSource = audioCtx.createMediaElementSource(audio);
   analyser = audioCtx.createAnalyser();
   gainNode = audioCtx.createGain();
 
@@ -46,7 +44,7 @@ function createPlayer(): Player {
 
   // Conecting all nodes
   // Audio -> Analyzer -> Gain -> Output
-  audioSource.connect(analyser);
+  audioCtx.createMediaElementSource(audio).connect(analyser);
   analyser.connect(gainNode);
   gainNode.connect(audioCtx.destination);
 
@@ -158,7 +156,6 @@ function createPlayer(): Player {
       // Volume is squared to provide a more natural volume scaling
       const newVolume = Math.min(volume ** 2, 1);
       gainNode.gain.value = newVolume;
-      volume = newVolume;
     },
 
     setPlaybackRate(playbackRate: number) {
